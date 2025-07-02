@@ -15,21 +15,27 @@ const loadingEl = document.getElementById('loading');
 const instructionsEl = document.getElementById('instructions');
 
 async function setupMediaPipe() {
-    const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm"
-    );
-    poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
-        baseOptions: {
-            modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task`,
-            delegate: "GPU"
-        },
-        runningMode: "VIDEO",
-        numPoses: 1,
-        outputSegmentationMasks: false,
-    });
-    console.log("Pose Landmarker loaded.");
-    loadingEl.style.display = 'none';
-    instructionsEl.style.display = 'block';
+    try {
+        const vision = await FilesetResolver.forVisionTasks(
+            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm"
+        );
+        poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+            baseOptions: {
+                modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`,
+                delegate: "CPU"
+            },
+            runningMode: "VIDEO",
+            numPoses: 1,
+            outputSegmentationMasks: false,
+        });
+        console.log("Pose Landmarker loaded.");
+        loadingEl.style.display = 'none';
+        instructionsEl.style.display = 'block';
+    } catch (error) {
+        console.error("Failed to load MediaPipe models:", error);
+        loadingEl.innerHTML = `<p>Failed to load AI models. <br>Please check your connection and refresh.</p>`;
+        loadingEl.style.color = 'red';
+    }
 }
 
 function setupThree() {
@@ -146,4 +152,3 @@ async function start() {
 }
 
 start();
-

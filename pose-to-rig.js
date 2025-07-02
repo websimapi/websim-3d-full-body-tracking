@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PoseLandmarker } from '@mediapipe/tasks-vision';
 
 const landmarkToBoneMap = {
     'left_shoulder': { bone: 'mixamorigLeftArm' },
@@ -40,8 +41,17 @@ const vec1 = new THREE.Vector3();
 const vec2 = new THREE.Vector3();
 const boneQuat = new THREE.Quaternion();
 
+// Use the official landmark names from the PoseLandmarker constants
+const landmarkNames = PoseLandmarker.POSE_LANDMARKS;
+
 function getLandmark(name, pose) {
-    const landmark = pose.find(lm => lm.name === name);
+    const landmarkIndex = landmarkNames.findIndex(lm => lm.name === name);
+    if (landmarkIndex === -1) {
+        // console.warn(`Landmark ${name} not found.`);
+        return new THREE.Vector3(); // Return a default vector if not found
+    }
+    const landmark = pose[landmarkIndex];
+    // Flip X and Y to match Three.js coordinate system from Mediapipe's
     return new THREE.Vector3(-landmark.x, -landmark.y, -landmark.z);
 }
 
@@ -61,10 +71,10 @@ export function rigPose(pose, model) {
     });
 
     // --- Special Cases: Hips and Spine ---
-    const leftHip = getLandmark('left_hip', worldLandmarks);
-    const rightHip = getLandmark('right_hip', worldLandmarks);
-    const leftShoulder = getLandmark('left_shoulder', worldLandmarks);
-    const rightShoulder = getLandmark('right_shoulder', worldLandmarks);
+    const leftHip = getLandmark('left_hip', pose);
+    const rightHip = getLandmark('right_hip', pose);
+    const leftShoulder = getLandmark('left_shoulder', pose);
+    const rightShoulder = getLandmark('right_shoulder', pose);
 
     hips.addVectors(leftHip, rightHip).multiplyScalar(0.5);
     shoulders.addVectors(leftShoulder, rightShoulder).multiplyScalar(0.5);
@@ -95,8 +105,8 @@ export function rigPose(pose, model) {
 
         const { from, to } = boneVectorMap[boneName];
 
-        const fromVec = (from === 'hips') ? hips : (from === 'shoulders') ? shoulders : getLandmark(from, worldLandmarks);
-        const toVec = (to === 'hips') ? hips : (to === 'shoulders') ? shoulders : getLandmark(to, worldLandmarks);
+        const fromVec = (from === 'hips') ? hips : (from === 'shoulders') ? shoulders : getLandmark(from, pose);
+        const toVec = (to === 'hips') ? hips : (to === 'shoulders') ? shoulders : getLandmark(to, pose);
 
         vec1.subVectors(toVec, fromVec).normalize();
 
@@ -117,19 +127,3 @@ export function rigPose(pose, model) {
         bone.quaternion.slerp(boneQuat, 0.9);
     }
 }
-
-// Monkey-patch PoseLandmarker to include landmark names
-// This avoids having to look up indices later.
-const landmarkNames = [
-    "nose", "left_eye_inner", "left_eye", "left_eye_outer", "right_eye_inner", "right_eye", "right_eye_outer",
-    "left_ear", "right_ear", "mouth_left", "mouth_right", "left_shoulder", "right_shoulder", "left_elbow",
-    "right_elbow", "left_wrist", "right_wrist", "left_pinky", "right_pinky", "left_index", "right_index",
-    "left_thumb", "right_thumb", "left_hip", "right_hip", "left_knee", "right_knee", "left_ankle", "right_ankle",
-    "left_heel", "right_heel", "left_foot_index", "right_foot_index"
-];
-
-PoseLandmarker.POSE_LANDMARKS = landmarkNames.map((name, index) => ({
-    name: name,
-    index: index
-}));
-
