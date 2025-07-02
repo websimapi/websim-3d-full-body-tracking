@@ -8,32 +8,74 @@ let poseLandmarker;
 let scene, camera, renderer, model, mixer;
 const clock = new THREE.Clock();
 let lastVideoTime = -1;
+let idleAction;
+let isTracking = false;
 
 const video = document.getElementById('webcam');
 const canvas = document.getElementById('output_canvas');
 const loadingEl = document.getElementById('loading');
 const instructionsEl = document.getElementById('instructions');
 
+const modelPath = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task';
+
+function loadModelWithProgress(url) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.responseType = 'blob';
+
+        xhr.onprogress = (event) => {
+            if (event.lengthComputable) {
+                const percentComplete = (event.loaded / event.total) * 100;
+                loadingEl.querySelector('p').textContent = `Loading AI model (${Math.round(percentComplete)}%)...`;
+            }
+        };
+
+        xhr.onload = () => {
+            if (xhr.status === 200) {
+                resolve(xhr.response);
+            } else {
+                reject(new Error(`Failed to load model: ${xhr.statusText}`));
+            }
+        };
+
+        xhr.onerror = () => {
+            reject(new Error('Network error while loading model.'));
+        };
+
+        xhr.send();
+    });
+}
+
 async function setupMediaPipe() {
     try {
-        const vision = await FilesetResolver.forVisionTasks(
-            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm"
-        );
+        const [vision, modelBlob] = await Promise.all([
+            FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm"),
+            loadModelWithProgress(modelPath)
+        ]);
+
+        const modelUrl = URL.createObjectURL(modelBlob);
+
         poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
             baseOptions: {
-                modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`,
-                delegate: "CPU"
+                modelAssetPath: modelUrl,
+                delegate: "GPU"
             },
             runningMode: "VIDEO",
             numPoses: 1,
             outputSegmentationMasks: false,
         });
+
         console.log("Pose Landmarker loaded.");
         loadingEl.style.display = 'none';
         instructionsEl.style.display = 'block';
+
+        // Clean up the blob URL after loading
+        URL.revokeObjectURL(modelUrl);
+
     } catch (error) {
         console.error("Failed to load MediaPipe models:", error);
-        loadingEl.innerHTML = `<p>Failed to load AI models. <br>Please check your connection and refresh.</p>`;
+        loadingEl.innerHTML = `<p>Failed to load AI models. <br>This can happen on some browsers or networks. <br>Please refresh to try again.</p>`;
         loadingEl.style.color = 'red';
     }
 }
@@ -43,8 +85,8 @@ function setupThree() {
     scene.background = null; // Transparent background
 
     camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.z = 5;
-    camera.position.y = 1;
+    camera.position.set(0, 1.5, 4); // Adjusted camera position for better initial view
+    camera.lookAt(0, 1, 0);
 
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -81,7 +123,7 @@ function setupThree() {
         mixer = new THREE.AnimationMixer(model);
         const idleClip = THREE.AnimationClip.findByName(gltf.animations, 'Idle');
         if (idleClip) {
-            const idleAction = mixer.clipAction(idleClip);
+            idleAction = mixer.clipAction(idleClip);
             idleAction.play();
         }
 
@@ -111,27 +153,34 @@ function onWindowResize() {
 
 function animate() {
     requestAnimationFrame(animate);
-
     const delta = clock.getDelta();
 
-    if (video.readyState >= 2) {
-        if (video.currentTime !== lastVideoTime) {
-            lastVideoTime = video.currentTime;
-            poseLandmarker.detectForVideo(video, performance.now(), (result) => {
-                if (result.landmarks && result.landmarks.length > 0) {
-                     if (mixer) mixer.stopAllAction(); // Stop idle animation if tracking
-                    const pose = result.landmarks[0];
-                    rigPose(pose, model);
-                } else {
-                    if (mixer) mixer.update(delta * 0.5); // Play idle if not tracking
+    if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        poseLandmarker.detectForVideo(video, performance.now(), (result) => {
+            if (result.landmarks && result.landmarks.length > 0) {
+                if (!isTracking) {
+                    isTracking = true;
+                    if (idleAction) idleAction.fadeOut(0.5);
                 }
-            });
-        }
+                const pose = result.landmarks[0];
+                rigPose(pose, model);
+            } else {
+                if (isTracking) {
+                    isTracking = false;
+                    if (idleAction) idleAction.reset().fadeIn(0.5).play();
+                }
+            }
+        });
+    }
+
+    // Update mixer for idle animation
+    if (mixer && !isTracking) {
+        mixer.update(delta);
     }
     
     renderer.render(scene, camera);
 }
-
 
 async function start() {
     await setupMediaPipe();
@@ -142,12 +191,16 @@ async function start() {
     }).then(stream => {
         video.srcObject = stream;
         video.addEventListener('loadeddata', () => {
+            if (!poseLandmarker) return; // Don't start if mediapipe failed
             instructionsEl.style.display = 'none';
             setupThree();
         });
     }).catch(err => {
         console.error("Error accessing webcam:", err);
         instructionsEl.innerHTML = `<p>Error accessing webcam. <br>Please grant permission and refresh.</p>`;
+        if(loadingEl.style.display === 'none'){
+            instructionsEl.style.display = 'block';
+        }
     });
 }
 
