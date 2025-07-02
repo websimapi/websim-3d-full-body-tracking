@@ -61,3 +61,20 @@ body {
 #model-credit a:hover {
     text-decoration: underline;
 }
+
+#debug-log {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    background: rgba(0,0,0,0.8);
+    color: #fff;
+    padding: 10px;
+    z-index: 100;
+    font-family: monospace;
+    font-size: 12px;
+    max-height: 50vh;
+    max-width: 90vw;
+    overflow-y: auto;
+    border-radius: 5px;
+    display: none; /* Hidden by default, enabled via JS */
+}
