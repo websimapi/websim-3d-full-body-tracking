@@ -23,8 +23,50 @@ function log(message) {
     if (debugLogEl) {
         debugLogEl.style.display = 'block';
         logCount++;
-        debugLogEl.innerHTML = `${logCount}: ${message}<br>` + debugLogEl.innerHTML;
+        const logContent = `${logCount}: ${message}<br>`; 
+        
+        // Add copy button if it doesn't exist
+        if (!document.getElementById('copy-logs-btn')) {
+            const copyBtn = document.createElement('button');
+            copyBtn.id = 'copy-logs-btn';
+            copyBtn.textContent = '📋 Copy Logs';
+            copyBtn.onclick = copyLogsToClipboard;
+            debugLogEl.prepend(copyBtn);
+        }
+        
+        debugLogEl.innerHTML = debugLogEl.innerHTML.replace('<button', logContent + '<button');
     }
+}
+
+function copyLogsToClipboard() {
+    const logText = debugLogEl.innerText;
+    // Remove the copy button text from the logs
+    const cleanLogText = logText.replace('📋 Copy Logs', '').trim();
+    
+    navigator.clipboard.writeText(cleanLogText).then(() => {
+        const btn = document.getElementById('copy-logs-btn');
+        const originalText = btn.textContent;
+        btn.textContent = '✅ Copied!';
+        setTimeout(() => {
+            btn.textContent = originalText;
+        }, 2000);
+    }).catch(err => {
+        console.error('Failed to copy logs:', err);
+        // Fallback for older browsers
+        const textArea = document.createElement('textarea');
+        textArea.value = cleanLogText;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        
+        const btn = document.getElementById('copy-logs-btn');
+        const originalText = btn.textContent;
+        btn.textContent = '✅ Copied!';
+        setTimeout(() => {
+            btn.textContent = originalText;
+        }, 2000);
+    });
 }
 
 const modelPath = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task';
